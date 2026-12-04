@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="USTAD1 is an academic management workspace for university students to organize semesters, courses, assignments and study tasks." />
+    <meta name="theme-color" content="#ffffff" />
+    <meta property="og:title" content="USTAD1" />
+    <meta property="og:description" content="Your Academic Workspace for university study planning." />
+    <meta property="og:type" content="website" />
+    <title>USTAD1 — Your Academic Workspace</title>
+    <script>
+      try {
+        const saved = localStorage.getItem('ustad1-theme')
+        const theme = saved === 'light' || saved === 'dark'
+          ? saved
+          : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+        document.documentElement.dataset.theme = theme
+        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#111111' : '#f5f3ef')
+      } catch (_) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

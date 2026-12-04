@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /semesters
+Disallow: /courses
+Disallow: /assignments
+Disallow: /tasks
+Disallow: /resources
+Disallow: /settings

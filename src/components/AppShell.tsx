@@ -1,0 +1,62 @@
+import { useState } from 'react'
+import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useAuth } from '../auth/useAuth'
+import { BRAND_NAME } from '../lib/brand'
+import { useTheme } from '../theme/useTheme'
+import { U1Logo } from './U1Logo'
+
+const links = [
+  ['Overview', '/dashboard'],
+  ['Semesters', '/semesters'],
+  ['Courses', '/courses'],
+  ['Assignments', '/assignments'],
+  ['Study Tasks', '/tasks'],
+  ['Resources', '/resources'],
+  ['Settings', '/settings'],
+]
+
+export function AppShell() {
+  const [open, setOpen] = useState(false)
+  const { user, signOut } = useAuth()
+  const { theme, toggleTheme } = useTheme()
+  const navigate = useNavigate()
+
+  async function handleSignOut() {
+    await signOut()
+    navigate('/')
+  }
+
+  return (
+    <div className="app-shell">
+      <aside className={open ? 'sidebar open' : 'sidebar'}>
+        <button className="sidebar-close" type="button" onClick={() => setOpen(false)} aria-label="Close navigation">×</button>
+        <NavLink className="brand app-brand" to="/dashboard">
+          <U1Logo size={36} />
+          <span>{BRAND_NAME}</span>
+        </NavLink>
+        <nav aria-label="Workspace navigation">
+          {links.map(([label, href]) => (
+            <NavLink key={href} to={href} onClick={() => setOpen(false)}>
+              {label}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="sidebar-account">
+          <span>{user?.email ?? 'Authenticated user'}</span>
+          <button type="button" onClick={handleSignOut}>Sign out</button>
+        </div>
+      </aside>
+      {open && <button className="sidebar-backdrop" type="button" aria-label="Close navigation" onClick={() => setOpen(false)} />}
+      <div className="app-main">
+        <header className="app-topbar">
+          <button className="menu-button" type="button" onClick={() => setOpen(true)} aria-expanded={open} aria-label="Open navigation">Menu</button>
+          <span>Academic workspace</span>
+          <button className="theme-toggle app-theme-toggle" type="button" onClick={toggleTheme} aria-label={`Use ${theme === 'light' ? 'dark' : 'light'} theme`}>
+            {theme === 'light' ? 'Dark' : 'Light'}
+          </button>
+        </header>
+        <main className="app-content"><Outlet /></main>
+      </div>
+    </div>
+  )
+}
