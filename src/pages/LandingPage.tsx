@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import { Navigate } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 import { BRAND_NAME } from '../lib/brand'
 import { WorkspacePreview } from '../components/WorkspacePreview'
@@ -16,16 +16,18 @@ export function LandingPage() {
   } = useAuth()
   const [isStarting, setIsStarting] = useState(false)
   const [error, setError] = useState('')
-  const navigate = useNavigate()
 
-  useEffect(() => {
-    if (!loading && user && !profileError) {
-      navigate(profile?.onboarding_completed ? '/dashboard' : '/onboarding', { replace: true })
-    }
-  }, [loading, navigate, profile?.onboarding_completed, profileError, user])
+  // An existing session must never see the sign-in screen again.
+  // replace prevents Back from leaving a stale login page in history.
+  if (loading && configured) {
+    return <div className="route-state" role="status">Restoring your session...</div>
+  }
+  if (user && profile && !profileError) {
+    return <Navigate to={profile.onboarding_completed ? '/dashboard' : '/onboarding'} replace />
+  }
 
   async function handleSignIn() {
-    if (isStarting || !configured) return
+    if (isStarting || !configured || user) return
     setError('')
     setIsStarting(true)
     try {
@@ -51,7 +53,7 @@ export function LandingPage() {
           type="button"
           className="google-button"
           onClick={handleSignIn}
-          disabled={!configured || isStarting || loading}
+          disabled={!configured || isStarting || loading || Boolean(user)}
           aria-busy={isStarting}
         >
           {isStarting ? (
@@ -77,7 +79,6 @@ export function LandingPage() {
             We could not load your profile. Refresh the page and try again.
           </p>
         )}
-        {loading && configured && <p className="auth-status" role="status">Restoring your session…</p>}
         {!configured && (
           <p className="configuration-note" role="status">
             Google sign-in is awaiting Supabase environment configuration.
