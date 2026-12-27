@@ -1,7 +1,42 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../auth/useAuth'
+import {
+  createGuestRecord,
+  readGuestRecords,
+  writeGuestRecords,
+} from '../lib/guestWorkspace'
 import { supabase } from '../lib/supabase'
 import type { Task } from '../types/models'
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function isValidDate(value: unknown): value is string {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value))
+}
+
+function isValidDateOnly(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+
+  const date = new Date(`${value}T00:00:00.000Z`)
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+
+function isGuestTask(value: unknown): value is Task {
+  if (!isRecord(value)) return false
+
+  return (
+    typeof value.id === 'string' &&
+    typeof value.user_id === 'string' &&
+    typeof value.title === 'string' &&
+    (value.notes === null || typeof value.notes === 'string') &&
+    (value.due_date === null || isValidDateOnly(value.due_date)) &&
+    (value.status === 'pending' || value.status === 'completed') &&
+    isValidDate(value.created_at) &&
+    isValidDate(value.updated_at)
+  )
+}
 
 export function TasksPage() {
   const { user } = useAuth()
@@ -9,14 +44,35 @@ export function TasksPage() {
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
-    if (!supabase || !user) return
-    const { data, error: loadError } = await supabase.from('tasks').select('*').eq('user_id', user.id).order('created_at', { ascending: false })
+    if (!user) {
+      const guestTasks = readGuestRecords('tasks')
+        .filter(isGuestTask)
+        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+
+      setTasks(guestTasks)
+      return
+    }
+
+    if (!supabase) return
+
+    const { data, error: loadError } = await supabase
+      .from('tasks')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+
     if (loadError) setError(loadError.message)
     setTasks((data ?? []) as Task[])
   }, [user])
 
   useEffect(() => {
-    if (!supabase || !user) return
+    if (!user) {
+      void load()
+      return
+    }
+
+    if (!supabase) return
+
     let active = true
     void supabase
       .from('tasks')
@@ -28,36 +84,126 @@ export function TasksPage() {
         if (loadError) setError(loadError.message)
         setTasks((data ?? []) as Task[])
       })
+
     return () => { active = false }
-  }, [user])
+  }, [user, load])
 
   async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!supabase || !user) return
+    setError('')
+
     const form = new FormData(event.currentTarget)
     const title = String(form.get('title') ?? '').trim()
-    if (!title) { setError('Task title is required.') ; return }
+    const notes = String(form.get('notes') ?? '').trim() || null
+    const dueDate = String(form.get('due_date') ?? '') || null
+
+    if (!title) {
+      setError('Task title is required.')
+      return
+    }
+
+    if (!user) {
+      if (dueDate && !isValidDateOnly(dueDate)) {
+        setError('Enter a valid due date.')
+        return
+      }
+
+      const task = createGuestRecord<Task>({
+        title,
+        notes,
+        due_date: dueDate,
+        status: 'pending',
+      })
+
+      const records = readGuestRecords('tasks').filter(isGuestTask)
+      const updatedRecords = [...records, task]
+
+      if (!writeGuestRecords('tasks', updatedRecords)) {
+        setError('Task could not be saved on this device.')
+        return
+      }
+
+      setTasks(
+        updatedRecords.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
+      )
+      form.reset()
+      return
+    }
+
+    if (!supabase) return
+
     const { error: insertError } = await supabase.from('tasks').insert({
       user_id: user.id,
       title,
-      notes: String(form.get('notes') ?? '').trim() || null,
-      due_date: String(form.get('due_date') ?? '') || null,
+      notes,
+      due_date: dueDate,
     })
+
     if (insertError) setError(insertError.message)
-    else { event.currentTarget.reset(); await load() }
+    else {
+      form.reset()
+      await load()
+    }
   }
 
   async function toggle(item: Task) {
-    if (!supabase) return
     const status = item.status === 'completed' ? 'pending' : 'completed'
-    await supabase.from('tasks').update({ status }).eq('id', item.id)
-    await load()
+
+    if (!user) {
+      const records = readGuestRecords('tasks').filter(isGuestTask)
+      const updatedRecords = records.map((record) =>
+        record.id === item.id
+          ? { ...record, status, updated_at: new Date().toISOString() }
+          : record,
+      )
+
+      if (!writeGuestRecords('tasks', updatedRecords)) {
+        setError('Task could not be updated on this device.')
+        return
+      }
+
+      setTasks(
+        updatedRecords.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
+      )
+      return
+    }
+
+    if (!supabase) return
+
+    const { error: updateError } = await supabase
+      .from('tasks')
+      .update({ status })
+      .eq('id', item.id)
+
+    if (updateError) setError(updateError.message)
+    else await load()
   }
 
   async function remove(id: string) {
-    if (!supabase || !window.confirm('Delete this task?')) return
-    await supabase.from('tasks').delete().eq('id', id)
-    await load()
+    if (!window.confirm('Delete this task?')) return
+
+    if (!user) {
+      const records = readGuestRecords('tasks').filter(isGuestTask)
+      const updatedRecords = records.filter((record) => record.id !== id)
+
+      if (!writeGuestRecords('tasks', updatedRecords)) {
+        setError('Task could not be deleted from this device.')
+        return
+      }
+
+      setTasks(updatedRecords)
+      return
+    }
+
+    if (!supabase) return
+
+    const { error: deleteError } = await supabase
+      .from('tasks')
+      .delete()
+      .eq('id', id)
+
+    if (deleteError) setError(deleteError.message)
+    else await load()
   }
 
   return (
