@@ -47,6 +47,15 @@ const incompleteProfile = {
   updated_at: '2026-01-01T00:00:00.000Z',
 }
 
+function AuthSignInProbe() {
+  const { signInWithGoogle } = useAuth()
+  return (
+    <button type="button" onClick={() => void signInWithGoogle()}>
+      Start Google sign-in
+    </button>
+  )
+}
+
 function AuthStateProbe() {
   const { user, profile, loading, completeOnboarding } = useAuth()
 
@@ -86,6 +95,40 @@ afterEach(cleanup)
 
 beforeEach(() => {
   vi.resetAllMocks()
+  localStorage.clear()
+  sessionStorage.clear()
+})
+
+describe('AuthProvider Google OAuth theme', () => {
+  it('stores a dark-theme marker before redirecting to Google', async () => {
+    mockedSupabase.auth.getSession.mockResolvedValue({
+      data: { session: null },
+      error: null,
+    })
+    mockedSupabase.auth.onAuthStateChange.mockReturnValue({
+      data: { subscription: { unsubscribe: vi.fn() } },
+    })
+    mockedSupabase.auth.signInWithOAuth.mockResolvedValue({ error: null })
+    localStorage.setItem('ustad1-theme', 'light')
+
+    render(
+      <AuthProvider>
+        <AuthSignInProbe />
+      </AuthProvider>,
+    )
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Start Google sign-in' }))
+    })
+
+    expect(mockedSupabase.auth.signInWithOAuth).toHaveBeenCalledWith({
+      provider: 'google',
+      options: { redirectTo: 'http://localhost/dashboard' },
+    })
+    expect(sessionStorage.getItem('ustad1-force-dark-after-oauth')).toBe('1')
+    expect(localStorage.getItem('ustad1-theme')).toBe('dark')
+    expect(document.documentElement.dataset.theme).toBe('dark')
+  })
 })
 
 describe('AuthProvider profile lifecycle', () => {
