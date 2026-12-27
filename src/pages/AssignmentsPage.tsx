@@ -96,7 +96,7 @@ export function AssignmentsPage() {
     let active = true
     void Promise.all([
       supabase.from('assignments').select('*').eq('user_id', user.id).order('deadline'),
-      supabase.from('courses').select('*').').eq('user_id', user.id).order('name'),
+      supabase.from('courses').select('*').eq('user_id', user.id).order('name'),
     ]).then(([assignmentResult, courseResult]) => {
       if (!active) return
       if (assignmentResult.error) setError(assignmentResult.error.message)
