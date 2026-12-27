@@ -6,6 +6,7 @@ import { useAuth } from '../auth/useAuth'
 const mockedSupabase = vi.hoisted(() => ({
   auth: {
     getSession: vi.fn(),
+    getUser: vi.fn(),
     onAuthStateChange: vi.fn(),
     signInWithOAuth: vi.fn(),
     signOut: vi.fn(),
@@ -82,10 +83,12 @@ function AuthStateProbe() {
 }
 
 function configureAuthMocks() {
+  const user = { id: 'student-1', email: 'student@example.test', user_metadata: {} }
   mockedSupabase.auth.getSession.mockResolvedValue({
-    data: { session: { user: { id: 'student-1', email: 'student@example.test', user_metadata: {} } } },
+    data: { session: { user } },
     error: null,
   })
+  mockedSupabase.auth.getUser.mockResolvedValue({ data: { user }, error: null })
   mockedSupabase.auth.onAuthStateChange.mockReturnValue({
     data: { subscription: { unsubscribe: vi.fn() } },
   })
