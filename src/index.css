@@ -480,3 +480,223 @@ textarea { min-height: 86px; resize: vertical; }
   line-height: 1;
   cursor: pointer;
 }
+
+
+/* Responsive refinements: onboarding and authenticated workspace */
+.onboarding-page {
+  width: min(680px, calc(100% - 48px));
+  min-width: 0;
+  padding: clamp(12px, 3vw, 28px) 0 max(32px, env(safe-area-inset-bottom));
+}
+.onboarding-page .page-header {
+  align-items: flex-start;
+  gap: 16px;
+}
+.onboarding-progress li {
+  min-width: 0;
+}
+.onboarding-progress li > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.onboarding-step-content,
+.onboarding-summary,
+.dashboard-page,
+.dashboard-section,
+.workspace-card,
+.metric-grid article {
+  min-width: 0;
+}
+.onboarding-step-content input,
+.onboarding-step-content select {
+  min-width: 0;
+  min-height: 48px;
+  font-size: 16px;
+}
+.onboarding-actions button {
+  min-height: 48px;
+}
+.onboarding-summary dd {
+  line-height: 1.5;
+}
+.dashboard-page .page-header h1 {
+  overflow-wrap: anywhere;
+}
+.dashboard-error {
+  margin-top: 0;
+}
+.workspace-card {
+  overflow-wrap: anywhere;
+}
+.metric-grid article strong {
+  overflow-wrap: anywhere;
+}
+.section-heading {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.record-list article {
+  min-width: 0;
+}
+.record-list article span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.record-list time {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .onboarding-page {
+    width: calc(100% - 32px);
+    padding-top: 8px;
+  }
+  .onboarding-page .page-header {
+    margin-bottom: 18px;
+  }
+  .onboarding-page .page-header h1 {
+    font-size: clamp(26px, 7vw, 32px);
+    line-height: 1.15;
+  }
+  .onboarding-progress {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    margin-top: 22px;
+  }
+  .onboarding-progress li {
+    align-items: center;
+    text-align: center;
+    gap: 7px;
+    font-size: clamp(10px, 2.8vw, 12px);
+    line-height: 1.25;
+  }
+  .onboarding-step-number {
+    width: 32px;
+    height: 32px;
+  }
+  .onboarding-step-count {
+    margin-top: 12px;
+  }
+  .onboarding-panel {
+    padding: 16px;
+    border-radius: 12px;
+  }
+  .onboarding-step-content {
+    gap: 14px;
+  }
+  .onboarding-step-content h2 {
+    font-size: 19px;
+  }
+  .onboarding-actions {
+    gap: 10px;
+    margin-top: 18px;
+  }
+  .onboarding-actions button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 12px;
+  }
+  .onboarding-actions .primary-button {
+    margin-left: 0;
+  }
+  .onboarding-summary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+  .onboarding-summary dd + dt {
+    margin-top: 9px;
+  }
+  .app-content {
+    padding: 16px 14px max(32px, env(safe-area-inset-bottom));
+  }
+  .app-topbar {
+    gap: 8px;
+    padding-inline: 12px;
+  }
+  .app-topbar > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .app-theme-toggle {
+    min-width: 72px;
+    flex: none;
+  }
+  .dashboard-page .page-header {
+    align-items: flex-start;
+    margin-bottom: 18px;
+  }
+  .dashboard-page .page-header h1 {
+    font-size: clamp(24px, 6.5vw, 30px);
+    line-height: 1.2;
+  }
+  .workspace-card-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .workspace-card {
+    min-height: 132px;
+    padding: 16px;
+  }
+  .metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .metric-grid article {
+    min-height: 100px;
+    padding: 14px;
+    gap: 12px;
+  }
+  .metric-grid span {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  .metric-grid strong {
+    font-size: clamp(18px, 5vw, 23px);
+  }
+  .dashboard-section {
+    padding: 14px;
+  }
+  .section-heading {
+    align-items: flex-start;
+  }
+  .section-heading h2 {
+    margin: 0;
+  }
+  .record-list article {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+    padding: 12px 0;
+  }
+  .record-list time {
+    font-size: 12px;
+  }
+  .empty-state {
+    padding: 28px 18px;
+  }
+  .dashboard-developer-section .developer-profile {
+    grid-template-columns: 76px minmax(0, 1fr);
+    width: 100%;
+  }
+  .dashboard-developer-section .developer-photo {
+    width: 76px;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 360px) {
+  .onboarding-page {
+    width: calc(100% - 24px);
+  }
+  .onboarding-panel {
+    padding: 13px;
+  }
+  .onboarding-progress li {
+    font-size: 10px;
+  }
+  .app-content {
+    padding-inline: 12px;
+  }
+  .metric-grid article {
+    padding: 12px;
+  }
+}
