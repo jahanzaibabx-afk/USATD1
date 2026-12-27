@@ -71,6 +71,20 @@ export function AppShell() {
           </button>
         </header>
         <main className="app-content"><Outlet /></main>
+        <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
+          <NavLink to="/dashboard" end>
+            <span>Overview</span>
+          </NavLink>
+          <NavLink to="/courses">
+            <span>Courses</span>
+          </NavLink>
+          <NavLink to="/assignments">
+            <span>Assignments</span>
+          </NavLink>
+          <NavLink to="/tasks">
+            <span>Study Tasks</span>
+          </NavLink>
+        </nav>
       </div>
     </div>
   )
