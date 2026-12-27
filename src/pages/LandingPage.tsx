@@ -13,6 +13,7 @@ export function LandingPage() {
     profile,
     authError,
     profileError,
+    refreshProfile,
   } = useAuth()
   const [isStarting, setIsStarting] = useState(false)
   const [error, setError] = useState('')
@@ -35,8 +36,19 @@ export function LandingPage() {
 
     if (profileError) {
       return (
-        <div className="route-state" role="alert">
-          We could not load your profile. Refresh the page and try again.
+        <div className="route-state">
+          <div>
+            <div className="alert error" role="alert">
+              We could not load your profile. Please retry.
+            </div>
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => void refreshProfile()}
+            >
+              Retry
+            </button>
+          </div>
         </div>
       )
     }
