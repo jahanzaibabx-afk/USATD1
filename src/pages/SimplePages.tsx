@@ -1,8 +1,74 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../auth/useAuth'
+import {
+  createGuestRecord,
+  readGuestValue,
+  writeGuestValue,
+  type GuestRecord,
+} from '../lib/guestWorkspace'
 import { supabase } from '../lib/supabase'
 
 type Resource = { id: string; title: string; url: string; created_at: string }
+
+type GuestResource = GuestRecord & {
+  title: string
+  url: string
+}
+
+type GuestProfile = {
+  displayName: string
+  university: string
+  degreeProgram: string
+  currentSemesterNumber: string
+}
+
+const EMPTY_GUEST_PROFILE: GuestProfile = {
+  displayName: '',
+  university: '',
+  degreeProgram: '',
+  currentSemesterNumber: '',
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function isValidDate(value: unknown): value is string {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value))
+}
+
+function isGuestResource(value: unknown): value is GuestResource {
+  if (!isRecord(value)) return false
+
+  if (
+    typeof value.id !== 'string' ||
+    typeof value.user_id !== 'string' ||
+    typeof value.title !== 'string' ||
+    typeof value.url !== 'string' ||
+    !isValidDate(value.created_at) ||
+    !isValidDate(value.updated_at)
+  ) {
+    return false
+  }
+
+  try {
+    const parsed = new URL(value.url)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+function isGuestProfile(value: unknown): value is GuestProfile {
+  if (!isRecord(value)) return false
+
+  return (
+    typeof value.displayName === 'string' &&
+    typeof value.university === 'string' &&
+    typeof value.degreeProgram === 'string' &&
+    typeof value.currentSemesterNumber === 'string'
+  )
+}
 
 export function ResourcesPage() {
   const { user } = useAuth()
@@ -10,14 +76,38 @@ export function ResourcesPage() {
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
-    if (!supabase || !user) return
-    const { data, error: loadError } = await supabase.from('resources').select('*').eq('user_id', user.id).order('created_at', { ascending: false })
+    if (!user) {
+      const stored = readGuestValue<unknown>('resources', [])
+      const guestResources = Array.isArray(stored)
+        ? stored.filter(isGuestResource).sort(
+            (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at),
+          )
+        : []
+
+      setResources(guestResources)
+      return
+    }
+
+    if (!supabase) return
+
+    const { data, error: loadError } = await supabase
+      .from('resources')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+
     if (loadError) setError(loadError.message)
     setResources((data ?? []) as Resource[])
   }, [user])
 
   useEffect(() => {
-    if (!supabase || !user) return
+    if (!user) {
+      void load()
+      return
+    }
+
+    if (!supabase) return
+
     let active = true
     void supabase
       .from('resources')
@@ -29,17 +119,23 @@ export function ResourcesPage() {
         if (loadError) setError(loadError.message)
         setResources((data ?? []) as Resource[])
       })
+
     return () => { active = false }
-  }, [user])
+  }, [user, load])
 
   async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError('')
-    if (!supabase || !user) return
+
     const form = new FormData(event.currentTarget)
     const title = String(form.get('title') ?? '').trim()
     const url = String(form.get('url') ?? '').trim()
-    if (!title || !url) { setError('Title and URL are required.') ; return }
+
+    if (!title || !url) {
+      setError('Title and URL are required.')
+      return
+    }
+
     try {
       const parsed = new URL(url)
       if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error()
@@ -47,13 +143,57 @@ export function ResourcesPage() {
       setError('Enter a valid HTTP or HTTPS URL.')
       return
     }
-    const { error: insertError } = await supabase.from('resources').insert({ user_id: user.id, title, url })
+
+    if (!user) {
+      const stored = readGuestValue<unknown>('resources', [])
+      const records = Array.isArray(stored) ? stored.filter(isGuestResource) : []
+      const resource = createGuestRecord<GuestResource>({ title, url })
+      const updatedRecords = [...records, resource]
+
+      if (!writeGuestValue('resources', updatedRecords)) {
+        setError('Resource could not be saved on this device.')
+        return
+      }
+
+      setResources(
+        updatedRecords.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
+      )
+      form.reset()
+      return
+    }
+
+    if (!supabase) return
+
+    const { error: insertError } = await supabase
+      .from('resources')
+      .insert({ user_id: user.id, title, url })
+
     if (insertError) setError(insertError.message)
-    else { event.currentTarget.reset(); await load() }
+    else {
+      form.reset()
+      await load()
+    }
   }
 
   async function remove(id: string) {
-    if (!supabase || !window.confirm('Remove this resource?')) return
+    if (!window.confirm('Remove this resource?')) return
+
+    if (!user) {
+      const stored = readGuestValue<unknown>('resources', [])
+      const records = Array.isArray(stored) ? stored.filter(isGuestResource) : []
+      const updatedRecords = records.filter((record) => record.id !== id)
+
+      if (!writeGuestValue('resources', updatedRecords)) {
+        setError('Resource could not be removed from this device.')
+        return
+      }
+
+      setResources(updatedRecords)
+      return
+    }
+
+    if (!supabase) return
+
     await supabase.from('resources').delete().eq('id', id)
     await load()
   }
@@ -92,23 +232,31 @@ export function SettingsPage() {
     degreeProgram?: string
     currentSemesterNumber?: string
   }>({})
-  const displayName = draft.displayName ?? profile?.display_name ?? ''
-  const university = draft.university ?? profile?.university ?? ''
-  const degreeProgram = draft.degreeProgram ?? profile?.degree_program ?? ''
+
+  const [guestProfile, setGuestProfile] = useState<GuestProfile>(() => {
+    const stored = readGuestValue<unknown>('profile', null)
+    return isGuestProfile(stored) ? stored : EMPTY_GUEST_PROFILE
+  })
+
+  const displayName = draft.displayName
+    ?? (user ? profile?.display_name ?? '' : guestProfile.displayName)
+  const university = draft.university
+    ?? (user ? profile?.university ?? '' : guestProfile.university)
+  const degreeProgram = draft.degreeProgram
+    ?? (user ? profile?.degree_program ?? '' : guestProfile.degreeProgram)
   const currentSemesterNumber = draft.currentSemesterNumber
-    ?? profile?.current_semester_number?.toString()
-    ?? ''
+    ?? (user
+      ? profile?.current_semester_number?.toString() ?? ''
+      : guestProfile.currentSemesterNumber)
+
   const [status, setStatus] = useState('')
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setStatus('')
-    if (!supabase || !user) {
-      setStatus('Your session is unavailable. Please sign in again.')
-      return
-    }
 
     const semesterNumber = Number(currentSemesterNumber)
+
     if (
       !displayName.trim() ||
       !university.trim() ||
@@ -117,6 +265,30 @@ export function SettingsPage() {
       semesterNumber < 1
     ) {
       setStatus('Complete all required profile fields with a positive semester number.')
+      return
+    }
+
+    if (!user) {
+      const nextProfile: GuestProfile = {
+        displayName: displayName.trim(),
+        university: university.trim(),
+        degreeProgram: degreeProgram.trim(),
+        currentSemesterNumber: String(semesterNumber),
+      }
+
+      if (!writeGuestValue('profile', nextProfile)) {
+        setStatus('Settings could not be saved on this device.')
+        return
+      }
+
+      setGuestProfile(nextProfile)
+      setDraft({})
+      setStatus('Settings saved on this device.')
+      return
+    }
+
+    if (!supabase) {
+      setStatus('Your session is unavailable. Please sign in again.')
       return
     }
 
@@ -151,7 +323,9 @@ export function SettingsPage() {
       {status && <div className="alert" role="status">{status}</div>}
       <section className="form-panel">
         <h2>Profile</h2>
-        <p className="muted">Signed in as {user?.email}</p>
+        <p className="muted">
+          {user?.email ?? 'Guest Mode · Settings saved on this device'}
+        </p>
         <form onSubmit={save}>
           <label>Full name<input value={displayName} onChange={(event) => setDraft((current) => ({ ...current, displayName: event.target.value }))} required maxLength={100} /></label>
           <label>University<input value={university} onChange={(event) => setDraft((current) => ({ ...current, university: event.target.value }))} required maxLength={200} /></label>
@@ -170,11 +344,13 @@ export function SettingsPage() {
           <button className="primary-button" type="submit">Save profile</button>
         </form>
       </section>
-      <section className="danger-panel">
-        <h2>Session</h2>
-        <p>Sign out from this browser and clear the active Supabase session.</p>
-        <button type="button" className="secondary-button" onClick={() => void signOut()}>Sign out</button>
-      </section>
+      {user && (
+        <section className="danger-panel">
+          <h2>Session</h2>
+          <p>Sign out from this browser and clear the active Supabase session.</p>
+          <button type="button" className="secondary-button" onClick={() => void signOut()}>Sign out</button>
+        </section>
+      )}
     </div>
   )
 }
