@@ -13,6 +13,7 @@ export function LandingPage() {
     profile,
     authError,
     profileError,
+    refreshProfile,
   } = useAuth()
   const [isStarting, setIsStarting] = useState(false)
   const [error, setError] = useState('')
@@ -24,6 +25,20 @@ export function LandingPage() {
   }
   if (user && profile && !profileError) {
     return <Navigate to={profile.onboarding_completed ? '/dashboard' : '/onboarding'} replace />
+  }
+  if (user && profileError) {
+    return (
+      <main className="route-state">
+        <section className="form-panel" aria-labelledby="profile-load-title">
+          <h1 id="profile-load-title">Your account is signed in</h1>
+          <p className="muted">Your profile could not be loaded, so the workspace cannot choose the correct next page yet.</p>
+          <div className="alert error" role="alert">{profileError}</div>
+          <button className="primary-button" type="button" onClick={() => void refreshProfile()}>
+            Retry profile loading
+          </button>
+        </section>
+      </main>
+    )
   }
 
   async function handleSignIn() {
@@ -72,11 +87,6 @@ export function LandingPage() {
         {authError && !loading && (
           <p className="auth-error" role="alert">
             We could not restore your sign-in session. Try signing in again.
-          </p>
-        )}
-        {profileError && !loading && (
-          <p className="auth-error" role="alert">
-            We could not load your profile. Refresh the page and try again.
           </p>
         )}
         {!configured && (
