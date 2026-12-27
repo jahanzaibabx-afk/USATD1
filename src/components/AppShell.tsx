@@ -18,8 +18,10 @@ const links = [
 export function AppShell() {
   const [open, setOpen] = useState(false)
   const [signOutError, setSignOutError] = useState('')
+  const [signInError, setSignInError] = useState('')
   const [signingOut, setSigningOut] = useState(false)
-  const { user, signOut } = useAuth()
+  const [signingIn, setSigningIn] = useState(false)
+  const { user, signOut, signInWithGoogle, configured } = useAuth()
   const { theme, toggleTheme } = useTheme()
   const navigate = useNavigate()
 
@@ -34,6 +36,25 @@ export function AppShell() {
       return
     }
     navigate('/', { replace: true })
+  }
+
+  async function handleSignIn() {
+    if (signingIn || !configured) return
+
+    setSigningIn(true)
+    setSignInError('')
+
+    try {
+      const result = await signInWithGoogle()
+
+      if (result.error) {
+        setSignInError('Google sign-in could not be started. Please try again.')
+        setSigningIn(false)
+      }
+    } catch {
+      setSignInError('Google sign-in could not be started. Please try again.')
+      setSigningIn(false)
+    }
   }
 
   return (
@@ -52,11 +73,30 @@ export function AppShell() {
           ))}
         </nav>
         <div className="sidebar-account">
-          <span>{user?.email ?? 'Authenticated user'}</span>
-          {signOutError && <span className="auth-error" role="alert">{signOutError}</span>}
-          <button type="button" onClick={handleSignOut} disabled={signingOut}>
-            {signingOut ? 'Signing out…' : 'Sign out'}
-          </button>
+          {user ? (
+            <>
+              <span>{user?.email ?? 'Authenticated user'}</span>
+              {signOutError && <span className="auth-error" role="alert">{signOutError}</span>}
+              <button type="button" onClick={handleSignOut} disabled={signingOut}>
+                {signingOut ? 'Signing out…' : 'Sign out'}
+              </button>
+            </>
+          ) : (
+            <>
+              <span>Guest Mode · Data saved on this device</span>
+              {signInError && <span className="auth-error" role="alert">{signInError}</span>}
+              <button
+                type="button"
+                onClick={() => void handleSignIn()}
+                disabled={!configured || signingIn}
+              >
+                {signingIn ? 'Connecting to Google…' : 'Continue with Google'}
+              </button>
+              {!configured && (
+                <span>Google sign-in is not configured.</span>
+              )}
+            </>
+          )}
         </div>
       </aside>
       {open && <button className="sidebar-backdrop" type="button" aria-label="Close navigation" onClick={() => setOpen(false)} />}
