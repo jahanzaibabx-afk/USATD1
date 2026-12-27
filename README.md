@@ -54,7 +54,7 @@ The profile onboarding migration adds university and current-semester-number fie
 2. Create OAuth credentials in Google Cloud.
 3. Add the Supabase callback URL to the Google OAuth configuration.
 4. Add the application callback/redirect URLs to Supabase Auth.
-5. Use this browser-safe redirect convention: `https://<your-domain>/dashboard`.
+5. Use this browser-safe redirect URL: `https://ustad1.vercel.app/dashboard`.
 6. Test new-user login, returning-user login, cancellation and sign-out.
 
 The Google OAuth integration is intentionally blocked until real Supabase credentials are supplied.
