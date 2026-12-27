@@ -4,6 +4,7 @@ import { useAuth } from '../auth/useAuth'
 import { DeveloperProfile } from '../components/DeveloperProfile'
 import { supabase } from '../lib/supabase'
 import type { Assignment, Semester } from '../types/models'
+import './DashboardPage.css'
 
 function WorkspaceIcon({ type }: { type: 'courses' | 'assignments' | 'tasks' | 'resources' }) {
   const paths = {
@@ -118,9 +119,15 @@ export function DashboardPage() {
     }
   }, [user])
 
-  if (loading) return <div className="route-state" role="status">Loading dashboard...</div>
+  if (loading) {
+    return (
+      <div className="dashboard-page dashboard-page--loading">
+        <div className="route-state" role="status">Loading dashboard...</div>
+      </div>
+    )
+  }
 
-  const activeSemester = semesters.find((item) => item.status === 'active') ?? semesters[0]
+  const activeSemester = semesters.find((item) => item.status === 'active')
 
   return (
     <div className="dashboard-page">
