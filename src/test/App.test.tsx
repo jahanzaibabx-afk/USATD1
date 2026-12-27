@@ -26,17 +26,17 @@ describe('landing page', () => {
   })
 
   describe('theme preference', () => {
-    it('persists a user-selected dark theme', () => {
-      localStorage.clear()
+    function ThemeHarness() {
+      const { theme, toggleTheme } = useTheme()
+      return (
+        <button type="button" onClick={toggleTheme}>
+          {theme}
+        </button>
+      )
+    }
 
-      function ThemeHarness() {
-        const { theme, toggleTheme } = useTheme()
-        return (
-          <button type="button" onClick={toggleTheme}>
-            {theme}
-          </button>
-        )
-      }
+    it('forces the sign-in entry to dark when an old light preference exists', () => {
+      localStorage.setItem('ustad1-theme', 'light')
 
       render(
         <ThemeProvider>
@@ -44,7 +44,26 @@ describe('landing page', () => {
         </ThemeProvider>,
       )
 
+      expect(screen.getByRole('button', { name: 'dark' })).toBeInTheDocument()
+      expect(localStorage.getItem('ustad1-theme')).toBe('dark')
+      expect(document.documentElement.dataset.theme).toBe('dark')
+    })
+
+    it('persists a user-selected theme change', () => {
+      localStorage.clear()
+
+      render(
+        <ThemeProvider>
+          <ThemeHarness />
+        </ThemeProvider>,
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: 'dark' }))
+      expect(screen.getByRole('button', { name: 'light' })).toBeInTheDocument()
+      expect(localStorage.getItem('ustad1-theme')).toBe('light')
+
       fireEvent.click(screen.getByRole('button', { name: 'light' }))
+      expect(screen.getByRole('button', { name: 'dark' })).toBeInTheDocument()
       expect(localStorage.getItem('ustad1-theme')).toBe('dark')
       expect(document.documentElement.dataset.theme).toBe('dark')
     })
