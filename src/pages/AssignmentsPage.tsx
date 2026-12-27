@@ -1,7 +1,57 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../auth/useAuth'
+import {
+  createGuestRecord,
+  readGuestRecords,
+  writeGuestRecords,
+} from '../lib/guestWorkspace'
 import { supabase } from '../lib/supabase'
 import type { Assignment, Course } from '../types/models'
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function isValidDate(value: unknown): value is string {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value))
+}
+
+function isGuestCourse(value: unknown): value is Course {
+  if (!isRecord(value)) return false
+
+  return (
+    typeof value.id === 'string' &&
+    typeof value.user_id === 'string' &&
+    typeof value.semester_id === 'string' &&
+    typeof value.name === 'string' &&
+    (value.code === null || typeof value.code === 'string') &&
+    (value.instructor === null || typeof value.instructor === 'string') &&
+    typeof value.color === 'string' &&
+    isValidDate(value.created_at) &&
+    isValidDate(value.updated_at)
+  )
+}
+
+function isGuestAssignment(value: unknown): value is Assignment {
+  if (!isRecord(value)) return false
+
+  return (
+    typeof value.id === 'string' &&
+    typeof value.user_id === 'string' &&
+    (value.course_id === null || typeof value.course_id === 'string') &&
+    typeof value.title === 'string' &&
+    (value.description === null || typeof value.description === 'string') &&
+    isValidDate(value.deadline) &&
+    (value.priority === 'low' || value.priority === 'medium' || value.priority === 'high') &&
+    (value.status === 'pending' || value.status === 'completed') &&
+    isValidDate(value.created_at) &&
+    isValidDate(value.updated_at)
+  )
+}
+
+function isAssignmentPriority(value: string): value is Assignment['priority'] {
+  return value === 'low' || value === 'medium' || value === 'high'
+}
 
 export function AssignmentsPage() {
   const { user } = useAuth()
@@ -10,62 +60,178 @@ export function AssignmentsPage() {
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
-    if (!supabase || !user) return
+    if (!user) {
+      const guestAssignments = readGuestRecords('assignments')
+        .filter(isGuestAssignment)
+        .sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline))
+      const guestCourses = readGuestRecords('courses')
+        .filter(isGuestCourse)
+        .sort((a, b) => a.name.localeCompare(b.name))
+
+      setAssignments(guestAssignments)
+      setCourses(guestCourses)
+      return
+    }
+
+    if (!supabase) return
+
     const [assignmentResult, courseResult] = await Promise.all([
       supabase.from('assignments').select('*').eq('user_id', user.id).order('deadline'),
       supabase.from('courses').select('*').eq('user_id', user.id).order('name'),
     ])
+
     if (assignmentResult.error) setError(assignmentResult.error.message)
     setAssignments((assignmentResult.data ?? []) as Assignment[])
     setCourses((courseResult.data ?? []) as Course[])
   }, [user])
 
   useEffect(() => {
-    if (!supabase || !user) return
+    if (!user) {
+      void load()
+      return
+    }
+
+    if (!supabase) return
+
     let active = true
     void Promise.all([
       supabase.from('assignments').select('*').eq('user_id', user.id).order('deadline'),
-      supabase.from('courses').select('*').eq('user_id', user.id).order('name'),
+      supabase.from('courses').select('*').').eq('user_id', user.id).order('name'),
     ]).then(([assignmentResult, courseResult]) => {
       if (!active) return
       if (assignmentResult.error) setError(assignmentResult.error.message)
       setAssignments((assignmentResult.data ?? []) as Assignment[])
       setCourses((courseResult.data ?? []) as Course[])
     })
+
     return () => { active = false }
-  }, [user])
+  }, [user, load])
 
   async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError('')
-    if (!supabase || !user) return
+
     const form = new FormData(event.currentTarget)
     const title = String(form.get('title') ?? '').trim()
     const deadline = String(form.get('deadline') ?? '')
-    if (!title || !deadline) { setError('Title and deadline are required.') ; return }
+    const courseId = String(form.get('course_id') ?? '') || null
+    const description = String(form.get('description') ?? '').trim() || null
+    const priority = String(form.get('priority') ?? 'medium')
+
+    if (!title || !deadline) {
+      setError('Title and deadline are required.')
+      return
+    }
+
+    if (!user) {
+      if (!isValidDate(deadline) || !isAssignmentPriority(priority)) {
+        setError('Enter a valid deadline and priority.')
+        return
+      }
+
+      if (courseId && !courses.some((course) => course.id === courseId)) {
+        setError('Select a valid course.')
+        return
+      }
+
+      const assignment = createGuestRecord<Assignment>({
+        course_id: courseId,
+        title,
+        description,
+        deadline: new Date(deadline).toISOString(),
+        priority,
+        status: 'pending',
+      })
+
+      const records = readGuestRecords('assignments').filter(isGuestAssignment)
+      const updatedRecords = [...records, assignment]
+
+      if (!writeGuestRecords('assignments', updatedRecords)) {
+        setError('Assignment could not be saved on this device.')
+        return
+      }
+
+      setAssignments(
+        updatedRecords.sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline)),
+      )
+      form.reset()
+      return
+    }
+
+    if (!supabase) return
+
     const { error: insertError } = await supabase.from('assignments').insert({
       user_id: user.id,
-      course_id: String(form.get('course_id') ?? '') || null,
+      course_id: courseId,
       title,
-      description: String(form.get('description') ?? '').trim() || null,
+      description,
       deadline,
-      priority: String(form.get('priority') ?? 'medium'),
+      priority,
     })
+
     if (insertError) setError(insertError.message)
-    else { event.currentTarget.reset(); await load() }
+    else {
+      form.reset()
+      await load()
+    }
   }
 
   async function toggle(item: Assignment) {
-    if (!supabase) return
     const status = item.status === 'completed' ? 'pending' : 'completed'
-    const { error: updateError } = await supabase.from('assignments').update({ status }).eq('id', item.id)
+
+    if (!user) {
+      const records = readGuestRecords('assignments').filter(isGuestAssignment)
+      const updatedRecords = records.map((record) =>
+        record.id === item.id
+          ? { ...record, status, updated_at: new Date().toISOString() }
+          : record,
+      )
+
+      if (!writeGuestRecords('assignments', updatedRecords)) {
+        setError('Assignment could not be updated on this device.')
+        return
+      }
+
+      setAssignments(
+        updatedRecords.sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline)),
+      )
+      return
+    }
+
+    if (!supabase) return
+
+    const { error: updateError } = await supabase
+      .from('assignments')
+      .update({ status })
+      .eq('id', item.id)
+
     if (updateError) setError(updateError.message)
     else await load()
   }
 
   async function remove(id: string) {
-    if (!supabase || !window.confirm('Delete this assignment?')) return
-    const { error: deleteError } = await supabase.from('assignments').delete().eq('id', id)
+    if (!window.confirm('Delete this assignment?')) return
+
+    if (!user) {
+      const records = readGuestRecords('assignments').filter(isGuestAssignment)
+      const updatedRecords = records.filter((record) => record.id !== id)
+
+      if (!writeGuestRecords('assignments', updatedRecords)) {
+        setError('Assignment could not be deleted from this device.')
+        return
+      }
+
+      setAssignments(updatedRecords)
+      return
+    }
+
+    if (!supabase) return
+
+    const { error: deleteError } = await supabase
+      .from('assignments')
+      .delete()
+      .eq('id', id)
+
     if (deleteError) setError(deleteError.message)
     else await load()
   }
