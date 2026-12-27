@@ -208,7 +208,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     completeOnboarding,
     signInWithGoogle: async () => {
       if (!supabase) return { error: 'Supabase authentication is not configured.' }
-      const redirectTo = `${window.location.origin}/dashboard`
+      const redirectTo = 'https://ustad1.vercel.app/dashboard'
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: { redirectTo },
