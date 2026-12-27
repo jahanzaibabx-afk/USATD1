@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { Session } from '@supabase/supabase-js'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import type { Profile } from '../types/models'
+
+const APP_ORIGIN = 'https://ustad1.vercel.app'
 import {
   AuthContext,
   type AuthContextValue,
@@ -294,7 +296,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      const redirectTo = `${window.location.origin}/dashboard`
+      const redirectTo = `${APP_ORIGIN}/dashboard`
       try {
         const { error } = await supabase.auth.signInWithOAuth({
           provider: 'google',
