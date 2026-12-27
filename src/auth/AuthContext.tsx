@@ -275,12 +275,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     completeOnboarding,
     signInWithGoogle: async () => {
       if (!supabase) return { error: 'Supabase authentication is not configured.' }
+
+      // Keep the OAuth callback dark before the browser leaves this page.
+      try {
+        window.sessionStorage.setItem('ustad1-force-dark-after-oauth', '1')
+        window.localStorage.setItem('ustad1-theme', 'dark')
+        document.documentElement.dataset.theme = 'dark'
+        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#111111')
+      } catch {
+        // The HTML bootstrap also falls back to dark when storage is unavailable.
+      }
+
+      const clearOAuthThemeMarker = () => {
+        try {
+          window.sessionStorage.removeItem('ustad1-force-dark-after-oauth')
+        } catch {
+          // Ignore unavailable session storage.
+        }
+      }
+
       const redirectTo = `${window.location.origin}/dashboard`
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: { redirectTo },
-      })
-      return { error: error?.message ?? null }
+      try {
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo },
+        })
+        if (error) clearOAuthThemeMarker()
+        return { error: error?.message ?? null }
+      } catch (error) {
+        clearOAuthThemeMarker()
+        throw error
+      }
     },
     signOut: async () => {
       if (!supabase) return { error: 'Supabase authentication is not configured.' }
