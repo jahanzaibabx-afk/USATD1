@@ -1,10 +1,19 @@
-import { Outlet } from 'react-router-dom'
+import { useLayoutEffect } from 'react'
+import { Outlet, useLocation } from 'react-router-dom'
 import { BRAND_NAME } from '../lib/brand'
-import { U1Logo } from './U1Logo'
 import { useTheme } from '../theme/useTheme'
+import { U1Logo } from './U1Logo'
 
 export function PublicLayout() {
-  const { theme, toggleTheme } = useTheme()
+  const location = useLocation()
+  const { setTheme } = useTheme()
+
+  useLayoutEffect(() => {
+    if (['/', '/login', '/signup'].includes(location.pathname)) {
+      setTheme('dark')
+    }
+  }, [location.pathname, setTheme])
+
   return (
     <div className="public-shell">
       <header className="public-header">
@@ -12,15 +21,6 @@ export function PublicLayout() {
           <U1Logo size={40} />
           <span>{BRAND_NAME}</span>
         </div>
-        <button
-          className="theme-toggle"
-          type="button"
-          onClick={toggleTheme}
-          aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
-          aria-pressed={theme === 'dark'}
-        >
-          {theme === 'light' ? 'Dark mode' : 'Light mode'}
-        </button>
       </header>
       <main><Outlet /></main>
     </div>
