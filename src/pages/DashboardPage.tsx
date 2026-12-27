@@ -30,46 +30,96 @@ function WorkspaceCard({
   title: string
   description: string
 }) {
-  const content = (
-    <>
+  return (
+    <Link className="workspace-card" to={destination}>
       <WorkspaceIcon type={type} />
       <span className="workspace-card-label">Workspace</span>
       <h2>{title}</h2>
       <p>{description}</p>
-    </>
+    </Link>
   )
-
-  return <Link className="workspace-card" to={destination}>{content}</Link>
 }
 
 export function DashboardPage() {
   const { user, profile } = useAuth()
   const [semesters, setSemesters] = useState<Semester[]>([])
-  const [assignments, setAssignments] = useState<Assignment[]>([])
+  const [upcoming, setUpcoming] = useState<Assignment[]>([])
   const [courseCount, setCourseCount] = useState(0)
-  const [nowTime, setNowTime] = useState(0)
+  const [pendingCount, setPendingCount] = useState(0)
+  const [overdueCount, setOverdueCount] = useState(0)
   const [loading, setLoading] = useState(Boolean(supabase && user))
+  const [dashboardError, setDashboardError] = useState('')
 
   useEffect(() => {
     if (!supabase || !user) return
-    Promise.all([
-      supabase.from('semesters').select('*').eq('user_id', user.id).order('start_date', { ascending: false }),
-      supabase.from('courses').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
-      supabase.from('assignments').select('*').eq('user_id', user.id).order('deadline', { ascending: true }).limit(20),
-    ]).then(([semesterResult, courseResult, assignmentResult]) => {
-      setNowTime(Date.now())
-      setSemesters((semesterResult.data ?? []) as Semester[])
-      setCourseCount(courseResult.count ?? 0)
-      setAssignments((assignmentResult.data ?? []) as Assignment[])
-      setLoading(false)
-    })
+
+    let active = true
+    const now = new Date().toISOString()
+
+    async function loadDashboard() {
+      setLoading(true)
+      setDashboardError('')
+
+      try {
+        const [
+          semesterResult,
+          courseResult,
+          pendingResult,
+          overdueResult,
+          upcomingResult,
+        ] = await Promise.all([
+          supabase!.from('semesters').select('*').eq('user_id', user!.id).order('start_date', { ascending: false }),
+          supabase!.from('courses').select('id', { count: 'exact', head: true }).eq('user_id', user!.id),
+          supabase!.from('assignments').select('id', { count: 'exact', head: true }).eq('user_id', user!.id).eq('status', 'pending'),
+          supabase!.from('assignments').select('id', { count: 'exact', head: true }).eq('user_id', user!.id).eq('status', 'pending').lt('deadline', now),
+          supabase!.from('assignments').select('*').eq('user_id', user!.id).eq('status', 'pending').gte('deadline', now).order('deadline', { ascending: true }).limit(5),
+        ])
+
+        if (!active) return
+
+        const queryErrors = [
+          semesterResult.error,
+          courseResult.error,
+          pendingResult.error,
+          overdueResult.error,
+          upcomingResult.error,
+        ].filter(Boolean)
+
+        if (semesterResult.error) setSemesters([])
+        else setSemesters((semesterResult.data ?? []) as Semester[])
+
+        if (courseResult.error) setCourseCount(0)
+        else setCourseCount(courseResult.count ?? 0)
+
+        if (pendingResult.error) setPendingCount(0)
+        else setPendingCount(pendingResult.count ?? 0)
+
+        if (overdueResult.error) setOverdueCount(0)
+        else setOverdueCount(overdueResult.count ?? 0)
+
+        if (upcomingResult.error) setUpcoming([])
+        else setUpcoming((upcomingResult.data ?? []) as Assignment[])
+
+        if (queryErrors.length > 0) {
+          setDashboardError('Some dashboard data could not be loaded. Refresh the page to retry.')
+        }
+      } catch {
+        if (active) {
+          setDashboardError('The dashboard could not be loaded. Check your connection and refresh the page.')
+        }
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+
+    void loadDashboard()
+    return () => {
+      active = false
+    }
   }, [user])
 
   if (loading) return <div className="route-state" role="status">Loading dashboard...</div>
 
-  const pending = assignments.filter((item) => item.status === 'pending')
-  const overdue = pending.filter((item) => Date.parse(item.deadline) < nowTime)
-  const upcoming = pending.filter((item) => Date.parse(item.deadline) >= nowTime).slice(0, 5)
   const activeSemester = semesters.find((item) => item.status === 'active') ?? semesters[0]
 
   return (
@@ -80,13 +130,17 @@ export function DashboardPage() {
           <h1>Welcome{profile?.display_name ? `, ${profile.display_name}` : ''}</h1>
         </div>
       </header>
+
+      {dashboardError && <div className="alert error dashboard-error" role="alert">{dashboardError}</div>}
+
       <section className="workspace-card-grid" aria-label="Primary workspaces">
         <WorkspaceCard destination="/courses" type="courses" title="Courses" description="Manage courses and their details." />
         <WorkspaceCard destination="/assignments" type="assignments" title="Assignments" description="Track deadlines and completion." />
         <WorkspaceCard destination="/tasks" type="tasks" title="Study Planner" description="Organize personal study tasks." />
         <WorkspaceCard destination="/resources" type="resources" title="Notes & Resources" description="Save useful academic links." />
       </section>
-      {semesters.length === 0 ? (
+
+      {semesters.length === 0 && !dashboardError ? (
         <section className="empty-state">
           <h2>Set up your academic workspace</h2>
           <p>Create your first semester, then add courses and coursework.</p>
@@ -97,21 +151,25 @@ export function DashboardPage() {
           <section className="metric-grid" aria-label="Academic summary">
             <article><span>Active semester</span><strong>{activeSemester?.name ?? 'None'}</strong></article>
             <article><span>Courses</span><strong>{courseCount}</strong></article>
-            <article><span>Pending work</span><strong>{pending.length}</strong></article>
-            <article><span>Overdue</span><strong>{overdue.length}</strong></article>
+            <article><span>Pending work</span><strong>{pendingCount}</strong></article>
+            <article><span>Overdue</span><strong>{overdueCount}</strong></article>
           </section>
           <section className="dashboard-section">
             <div className="section-heading"><h2>Upcoming deadlines</h2><Link to="/assignments">View all</Link></div>
             {upcoming.length ? (
               <div className="record-list">
                 {upcoming.map((item) => (
-                  <article key={item.id}><span>{item.title}</span><time dateTime={item.deadline}>{new Date(item.deadline).toLocaleString()}</time></article>
+                  <article key={item.id}>
+                    <span>{item.title}</span>
+                    <time dateTime={item.deadline}>{new Date(item.deadline).toLocaleString()}</time>
+                  </article>
                 ))}
               </div>
             ) : <p className="muted">No upcoming pending deadlines.</p>}
           </section>
         </>
       )}
+
       <div className="dashboard-developer-section">
         <DeveloperProfile />
       </div>
