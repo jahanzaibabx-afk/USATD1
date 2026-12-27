@@ -17,13 +17,31 @@ export function LandingPage() {
   const [isStarting, setIsStarting] = useState(false)
   const [error, setError] = useState('')
 
-  // An existing session must never see the sign-in screen again.
-  // replace prevents Back from leaving a stale login page in history.
-  if (loading && configured) {
+  // Never render the landing page while the initial session or profile is loading.
+  if (loading) {
     return <div className="route-state" role="status">Restoring your session...</div>
   }
-  if (user && profile && !profileError) {
-    return <Navigate to={profile.onboarding_completed ? '/dashboard' : '/onboarding'} replace />
+
+  // Authenticated users must never see the public landing or sign-in page.
+  if (user) {
+    if (profile && !profileError) {
+      return (
+        <Navigate
+          to={profile.onboarding_completed ? '/dashboard' : '/onboarding'}
+          replace
+        />
+      )
+    }
+
+    if (profileError) {
+      return (
+        <div className="route-state" role="alert">
+          We could not load your profile. Refresh the page and try again.
+        </div>
+      )
+    }
+
+    return <div className="route-state" role="status">Loading your profile...</div>
   }
 
   async function handleSignIn() {
