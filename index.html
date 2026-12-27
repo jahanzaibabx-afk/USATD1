@@ -16,8 +16,17 @@
     <meta property="og:type" content="website" />
     <title>USTAD1 — Your Academic Workspace</title>
     <script>
+      // Apply the dark theme before the app renders on the sign-in page and
+      // after the browser returns from Google OAuth.
       try {
-        const saved = localStorage.getItem('ustad1-theme')
+        const oauthReturn = sessionStorage.getItem('ustad1-force-dark-after-oauth') === '1'
+        const authEntry = ['/', '/login', '/signup'].includes(window.location.pathname)
+        const forceDark = authEntry || oauthReturn
+
+        if (oauthReturn) sessionStorage.removeItem('ustad1-force-dark-after-oauth')
+        if (forceDark) localStorage.setItem('ustad1-theme', 'dark')
+
+        const saved = forceDark ? 'dark' : localStorage.getItem('ustad1-theme')
         const theme = saved === 'light' || saved === 'dark' ? saved : 'dark'
         document.documentElement.dataset.theme = theme
         document.querySelector('meta[name="theme-color"]')?.setAttribute(
