@@ -376,6 +376,11 @@ textarea { min-height: 86px; resize: vertical; }
   .sidebar-close { display: block; position: absolute; right: 10px; top: 12px; border: 0; background: transparent; font-size: 24px; }
   .sidebar-backdrop { display: block; position: fixed; inset: 0; z-index: 20; border: 0; background: rgba(15, 23, 42, 0.34); }
   .menu-button { display: block; border: 1px solid var(--border); background: #fff; border-radius: 7px; padding: 7px 9px; margin-right: 12px; }
+  :root[data-theme="dark"] .app-topbar .menu-button,
+  :root[data-theme="dark"] .app-topbar .menu-button > .menu-button-label {
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+  }
 }
 
 @media (max-width: 640px) {
