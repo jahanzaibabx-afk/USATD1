@@ -62,7 +62,7 @@ export function AppShell() {
       {open && <button className="sidebar-backdrop" type="button" aria-label="Close navigation" onClick={() => setOpen(false)} />}
       <div className="app-main">
         <header className="app-topbar">
-          <button className="menu-button" type="button" onClick={() => setOpen(true)} aria-expanded={open} aria-label="Open navigation">Menu</button>
+          <button className="menu-button" style={{ color: '#000000' }} type="button" onClick={() => setOpen(true)} aria-expanded={open} aria-label="Open navigation">Menu</button>
           <span>Academic workspace</span>
           <button className="theme-toggle app-theme-toggle" type="button" onClick={toggleTheme} aria-label={`Use ${theme === 'light' ? 'dark' : 'light'} theme`}>
             {theme === 'light' ? 'Dark' : 'Light'}
