@@ -367,7 +367,6 @@ textarea { min-height: 86px; resize: vertical; }
     gap: 0;
     padding: 48px 0;
   }
-  .academic-preview { display: none; }
   .developer-profile { grid-template-columns: 150px minmax(0, 1fr); padding: 16px; }
   .developer-photo { width: 150px; }
   .hero-section { grid-template-columns: 1fr; gap: 36px; padding: 64px 0; }
