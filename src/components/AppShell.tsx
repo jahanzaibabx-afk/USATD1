@@ -17,13 +17,23 @@ const links = [
 
 export function AppShell() {
   const [open, setOpen] = useState(false)
+  const [signOutError, setSignOutError] = useState('')
+  const [signingOut, setSigningOut] = useState(false)
   const { user, signOut } = useAuth()
   const { theme, toggleTheme } = useTheme()
   const navigate = useNavigate()
 
   async function handleSignOut() {
-    await signOut()
-    navigate('/')
+    if (signingOut) return
+    setSigningOut(true)
+    setSignOutError('')
+    const result = await signOut()
+    if (result.error) {
+      setSignOutError('Sign out failed. Please try again.')
+      setSigningOut(false)
+      return
+    }
+    navigate('/', { replace: true })
   }
 
   return (
@@ -43,7 +53,10 @@ export function AppShell() {
         </nav>
         <div className="sidebar-account">
           <span>{user?.email ?? 'Authenticated user'}</span>
-          <button type="button" onClick={handleSignOut}>Sign out</button>
+          {signOutError && <span className="auth-error" role="alert">{signOutError}</span>}
+          <button type="button" onClick={handleSignOut} disabled={signingOut}>
+            {signingOut ? 'Signing out…' : 'Sign out'}
+          </button>
         </div>
       </aside>
       {open && <button className="sidebar-backdrop" type="button" aria-label="Close navigation" onClick={() => setOpen(false)} />}
