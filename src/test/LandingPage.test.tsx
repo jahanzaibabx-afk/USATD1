@@ -70,7 +70,7 @@ describe('landing page authentication states', () => {
     )
 
     expect(screen.getByRole('status')).toHaveTextContent('Restoring your session')
-    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Continue with Google' })).not.toBeInTheDocument()
   })
 
   it('shows a non-interactive academic preview without developer profile on the landing page', () => {

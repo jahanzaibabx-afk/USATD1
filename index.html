@@ -6,24 +6,36 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="USTAD1 is an academic management workspace for university students to organize semesters, courses, assignments and study tasks." />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#111111" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="USTAD1" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta property="og:title" content="USTAD1" />
     <meta property="og:description" content="Your Academic Workspace for university study planning." />
     <meta property="og:type" content="website" />
     <title>USTAD1 — Your Academic Workspace</title>
     <script>
+      // Apply the dark theme before the app renders on the sign-in page and
+      // after the browser returns from Google OAuth.
       try {
-        const saved = localStorage.getItem('ustad1-theme')
-        const theme = saved === 'light' || saved === 'dark'
-          ? saved
-          : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+        const oauthReturn = sessionStorage.getItem('ustad1-force-dark-after-oauth') === '1'
+        const authEntry = ['/', '/login', '/signup'].includes(window.location.pathname)
+        const forceDark = authEntry || oauthReturn
+
+        if (oauthReturn) sessionStorage.removeItem('ustad1-force-dark-after-oauth')
+        if (forceDark) localStorage.setItem('ustad1-theme', 'dark')
+
+        const saved = forceDark ? 'dark' : localStorage.getItem('ustad1-theme')
+        const theme = saved === 'light' || saved === 'dark' ? saved : 'dark'
         document.documentElement.dataset.theme = theme
-        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#111111' : '#f5f3ef')
-      } catch (_) {}
+        document.querySelector('meta[name="theme-color"]')?.setAttribute(
+          'content',
+          theme === 'dark' ? '#111111' : '#f5f3ef',
+        )
+      } catch (_) {
+        document.documentElement.dataset.theme = 'dark'
+      }
     </script>
   </head>
   <body>

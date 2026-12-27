@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { Session } from '@supabase/supabase-js'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import type { Profile } from '../types/models'
+
+const APP_ORIGIN = 'https://ustad1.vercel.app'
 import {
   AuthContext,
   type AuthContextValue,
@@ -22,10 +24,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const profileRequestId = useRef(0)
   const sessionUserId = useRef<string | null>(null)
 
-  useEffect(() => {
-    if (!supabase) {
-      return
+  const synchronizeSession = useCallback(async () => {
+    if (!supabase) return null
+    const { data, error } = await supabase.auth.getSession()
+    if (error) throw new Error(error.message)
+
+    const currentSession = data.session
+    const currentUserId = currentSession?.user.id ?? null
+
+    if (sessionUserId.current !== currentUserId) {
+      profileRequestId.current += 1
+      sessionUserId.current = currentUserId
+      setSession(currentSession)
+      setProfile(null)
+      setProfileError(null)
+      setProfileLoading(Boolean(currentUserId))
     }
+
+    return currentSession
+  }, [])
+
+  useEffect(() => {
+    if (!supabase) return
 
     let active = true
     let authEventVersion = 0
@@ -88,24 +108,59 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const fetchProfile = useCallback(async (userId: string): Promise<Profile> => {
+  const fetchProfile = useCallback(async (expectedUserId: string): Promise<Profile | null> => {
     if (!supabase) throw new Error('Supabase authentication is not configured.')
-    let result = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle()
-    if (result.error) throw new Error(result.error.message)
 
-    if (!result.data) {
-      const { error } = await supabase.from('profiles').upsert(
-        { id: userId },
-        { onConflict: 'id', ignoreDuplicates: true },
-      )
-      if (error) throw new Error(error.message)
-      result = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle()
-      if (result.error) throw new Error(result.error.message)
+    // Ask Auth for the user represented by its current access token. Do not
+    // issue a PostgREST request using a potentially stale React state user id.
+    const { data: authData, error: authLookupError } = await supabase.auth.getUser()
+    if (authLookupError) throw new Error(authLookupError.message)
+
+    const authenticatedUserId = authData.user?.id ?? null
+    if (!authenticatedUserId) {
+      const currentSession = await synchronizeSession()
+      if (!currentSession) return null
+      throw new Error('Your sign-in session could not be verified. Please retry.')
     }
 
-    if (!result.data) throw new Error('Your profile could not be initialized. Please retry.')
-    return result.data as Profile
-  }, [])
+    if (authenticatedUserId !== expectedUserId) {
+      // The OAuth/session event changed accounts while a previous profile
+      // request was queued. Synchronize React with the current browser session
+      // and let the effect for that account issue a fresh profile request.
+      const currentSession = await synchronizeSession()
+      if (!currentSession) return null
+      if (currentSession.user.id !== authenticatedUserId) {
+        throw new Error('Your sign-in session is changing. Please retry in a moment.')
+      }
+      return null
+    }
+
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', authenticatedUserId)
+      .maybeSingle()
+
+    if (error) {
+      // If the account changed while PostgREST was sending the request, sync
+      // the session rather than surfacing an RLS error for the previous user.
+      const currentSession = await synchronizeSession()
+      if (currentSession && currentSession.user.id !== authenticatedUserId) return null
+      throw new Error(error.message)
+    }
+
+    if (!data) {
+      // A database trigger creates profiles on auth.users INSERT. Do not try
+      // to bypass that lifecycle with a client-side upsert under RLS.
+      throw new Error('Your account is signed in, but its profile record is missing. Please contact support.')
+    }
+
+    if (data.id !== authenticatedUserId) {
+      throw new Error('The loaded profile does not match the signed-in account. Please retry.')
+    }
+
+    return data as Profile
+  }, [synchronizeSession])
 
   useEffect(() => {
     const userId = session?.user.id
@@ -114,7 +169,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const requestId = ++profileRequestId.current
     let active = true
     void fetchProfile(userId).then((loadedProfile) => {
-      if (active && requestId === profileRequestId.current) setProfile(loadedProfile)
+      if (active && requestId === profileRequestId.current && loadedProfile) {
+        setProfile(loadedProfile)
+        setProfileError(null)
+      }
     }).catch((error: unknown) => {
       if (active && requestId === profileRequestId.current) {
         setProfileError(errorMessage(error, 'Unable to load your profile. Please retry.'))
@@ -137,7 +195,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfileLoading(true)
     try {
       const loadedProfile = await fetchProfile(userId)
-      if (requestId === profileRequestId.current) setProfile(loadedProfile)
+      if (requestId === profileRequestId.current && loadedProfile) {
+        setProfile(loadedProfile)
+      }
     } catch (error: unknown) {
       if (requestId === profileRequestId.current) {
         setProfileError(errorMessage(error, 'Unable to load your profile. Please retry.'))
@@ -150,7 +210,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const completeOnboarding = useCallback(async (
     input: OnboardingProfileInput,
   ): Promise<{ error: string | null }> => {
-    const userId = session?.user.id
+    const expectedUserId = session?.user.id
     const values = {
       display_name: input.display_name.trim(),
       university: input.university.trim(),
@@ -168,13 +228,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ) {
       return { error: 'Complete all required profile fields before continuing.' }
     }
-    if (!supabase || !userId) return { error: 'Your session has expired. Please sign in again.' }
+    if (!supabase || !expectedUserId) {
+      return { error: 'Your session has expired. Please sign in again.' }
+    }
 
     try {
+      const { data: authData, error: authLookupError } = await supabase.auth.getUser()
+      if (authLookupError) return { error: authLookupError.message }
+      if (authData.user?.id !== expectedUserId) {
+        await synchronizeSession()
+        return { error: 'Your sign-in session changed. Please retry saving your profile.' }
+      }
+
       const { data, error } = await supabase
         .from('profiles')
         .update(values)
-        .eq('id', userId)
+        .eq('id', authData.user.id)
         .select('*')
         .maybeSingle()
 
@@ -192,7 +261,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error: unknown) {
       return { error: errorMessage(error, 'Unable to save your profile. Please retry.') }
     }
-  }, [session?.user.id])
+  }, [session?.user.id, synchronizeSession])
 
   const value = useMemo<AuthContextValue>(() => ({
     session,
@@ -208,12 +277,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     completeOnboarding,
     signInWithGoogle: async () => {
       if (!supabase) return { error: 'Supabase authentication is not configured.' }
-      const redirectTo = `${window.location.origin}/dashboard`
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: { redirectTo },
-      })
-      return { error: error?.message ?? null }
+
+      // Keep the OAuth callback dark before the browser leaves this page.
+      try {
+        window.sessionStorage.setItem('ustad1-force-dark-after-oauth', '1')
+        window.localStorage.setItem('ustad1-theme', 'dark')
+        document.documentElement.dataset.theme = 'dark'
+        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#111111')
+      } catch {
+        // The HTML bootstrap also falls back to dark when storage is unavailable.
+      }
+
+      const clearOAuthThemeMarker = () => {
+        try {
+          window.sessionStorage.removeItem('ustad1-force-dark-after-oauth')
+        } catch {
+          // Ignore unavailable session storage.
+        }
+      }
+
+      const redirectTo = `${APP_ORIGIN}/dashboard`
+      try {
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo },
+        })
+        if (error) clearOAuthThemeMarker()
+        return { error: error?.message ?? null }
+      } catch (error) {
+        clearOAuthThemeMarker()
+        throw error
+      }
     },
     signOut: async () => {
       if (!supabase) return { error: 'Supabase authentication is not configured.' }
