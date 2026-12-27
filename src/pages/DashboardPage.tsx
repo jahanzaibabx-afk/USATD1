@@ -2,8 +2,61 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 import { DeveloperProfile } from '../components/DeveloperProfile'
+import { readGuestRecords } from '../lib/guestWorkspace'
 import { supabase } from '../lib/supabase'
-import type { Assignment, Semester } from '../types/models'
+import type { Assignment, Course, Semester } from '../types/models'
+
+function isValidDate(value: unknown): value is string {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value))
+}
+
+function isGuestSemester(value: unknown): value is Semester {
+  if (!value || typeof value !== 'object') return false
+  const item = value as Record<string, unknown>
+  return (
+    typeof item.id === 'string' &&
+    typeof item.user_id === 'string' &&
+    typeof item.name === 'string' &&
+    isValidDate(item.start_date) &&
+    isValidDate(item.end_date) &&
+    ['active', 'completed', 'archived'].includes(String(item.status)) &&
+    isValidDate(item.created_at) &&
+    isValidDate(item.updated_at)
+  )
+}
+
+function isGuestCourse(value: unknown): value is Course {
+  if (!value || typeof value !== 'object') return false
+  const item = value as Record<string, unknown>
+  return (
+    typeof item.id === 'string' &&
+    typeof item.user_id === 'string' &&
+    typeof item.semester_id === 'string' &&
+    typeof item.name === 'string' &&
+    (item.code === null || typeof item.code === 'string') &&
+    (item.instructor === null || typeof item.instructor === 'string') &&
+    typeof item.color === 'string' &&
+    isValidDate(item.created_at) &&
+    isValidDate(item.updated_at)
+  )
+}
+
+function isGuestAssignment(value: unknown): value is Assignment {
+  if (!value || typeof value !== 'object') return false
+  const item = value as Record<string, unknown>
+  return (
+    typeof item.id === 'string' &&
+    typeof item.user_id === 'string' &&
+    (item.course_id === null || typeof item.course_id === 'string') &&
+    typeof item.title === 'string' &&
+    (item.description === null || typeof item.description === 'string') &&
+    isValidDate(item.deadline) &&
+    ['low', 'medium', 'high'].includes(String(item.priority)) &&
+    ['pending', 'completed'].includes(String(item.status)) &&
+    isValidDate(item.created_at) &&
+    isValidDate(item.updated_at)
+  )
+}
 
 function WorkspaceIcon({ type }: { type: 'courses' | 'assignments' | 'tasks' | 'resources' }) {
   const paths = {
@@ -58,9 +111,48 @@ export function DashboardPage() {
   const [dashboardError, setDashboardError] = useState('')
 
   useEffect(() => {
-    if (!supabase || !user) return
-
     let active = true
+
+    if (!user) {
+      const guestSemesters = readGuestRecords('semesters').filter(isGuestSemester)
+      const guestCourses = readGuestRecords('courses').filter(isGuestCourse)
+      const guestAssignments = readGuestRecords('assignments').filter(isGuestAssignment)
+      const now = Date.now()
+
+      const pending = guestAssignments.filter((item) => item.status === 'pending')
+      const upcomingItems = pending
+        .filter((item) => Date.parse(item.deadline) >= now)
+        .sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline))
+        .slice(0, 5)
+
+      if (active) {
+        setSemesters(
+          guestSemesters.sort(
+            (a, b) => Date.parse(b.start_date) - Date.parse(a.start_date),
+          ),
+        )
+        setCourseCount(guestCourses.length)
+        setPendingCount(pending.length)
+        setOverdueCount(
+          pending.filter((item) => Date.parse(item.deadline) < now).length,
+        )
+        setUpcoming(upcomingItems)
+        setDashboardError('')
+        setLoading(false)
+      }
+
+      return () => {
+        active = false
+      }
+    }
+
+    if (!supabase) {
+      setLoading(false)
+      return () => {
+        active = false
+      }
+    }
+
     const now = new Date().toISOString()
 
     async function loadDashboard() {
