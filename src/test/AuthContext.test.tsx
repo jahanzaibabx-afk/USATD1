@@ -123,7 +123,7 @@ describe('AuthProvider Google OAuth theme', () => {
 
     expect(mockedSupabase.auth.signInWithOAuth).toHaveBeenCalledWith({
       provider: 'google',
-      options: { redirectTo: 'http://localhost/dashboard' },
+      options: { redirectTo: `${window.location.origin}/dashboard` },
     })
     expect(sessionStorage.getItem('ustad1-force-dark-after-oauth')).toBe('1')
     expect(localStorage.getItem('ustad1-theme')).toBe('dark')
