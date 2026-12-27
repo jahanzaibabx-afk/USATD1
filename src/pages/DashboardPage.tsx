@@ -24,15 +24,22 @@ function WorkspaceCard({
   type,
   title,
   description,
+  status,
 }: {
   destination: string
   type: 'courses' | 'assignments' | 'tasks' | 'resources'
   title: string
   description: string
+  status: string
 }) {
   return (
     <Link className="workspace-card" to={destination}>
-      <WorkspaceIcon type={type} />
+      <div className="workspace-card-topline">
+        <span className={`workspace-card-icon-badge workspace-card-icon-badge--${type}`}>
+          <WorkspaceIcon type={type} />
+        </span>
+        <span className="workspace-card-status">{status}</span>
+      </div>
       <span className="workspace-card-label">Workspace</span>
       <h2>{title}</h2>
       <p>{description}</p>
@@ -134,10 +141,34 @@ export function DashboardPage() {
       {dashboardError && <div className="alert error dashboard-error" role="alert">{dashboardError}</div>}
 
       <section className="workspace-card-grid" aria-label="Primary workspaces">
-        <WorkspaceCard destination="/courses" type="courses" title="Courses" description="Manage courses and their details." />
-        <WorkspaceCard destination="/assignments" type="assignments" title="Assignments" description="Track deadlines and completion." />
-        <WorkspaceCard destination="/tasks" type="tasks" title="Study Planner" description="Organize personal study tasks." />
-        <WorkspaceCard destination="/resources" type="resources" title="Notes & Resources" description="Save useful academic links." />
+        <WorkspaceCard
+          destination="/courses"
+          type="courses"
+          title="Courses"
+          description="Manage courses and their details."
+          status={`${courseCount} ${courseCount === 1 ? 'course' : 'courses'}`}
+        />
+        <WorkspaceCard
+          destination="/assignments"
+          type="assignments"
+          title="Assignments"
+          description="Track deadlines and completion."
+          status={`${pendingCount} pending`}
+        />
+        <WorkspaceCard
+          destination="/tasks"
+          type="tasks"
+          title="Study Planner"
+          description="Organize personal study tasks."
+          status="Personal tasks"
+        />
+        <WorkspaceCard
+          destination="/resources"
+          type="resources"
+          title="Notes & Resources"
+          description="Save useful academic links."
+          status="Resource library"
+        />
       </section>
 
       {semesters.length === 0 && !dashboardError ? (
