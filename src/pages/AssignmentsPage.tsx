@@ -111,7 +111,8 @@ export function AssignmentsPage() {
     event.preventDefault()
     setError('')
 
-    const form = new FormData(event.currentTarget)
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
     const title = String(form.get('title') ?? '').trim()
     const deadline = String(form.get('deadline') ?? '')
     const courseId = String(form.get('course_id') ?? '') || null
@@ -154,7 +155,7 @@ export function AssignmentsPage() {
       setAssignments(
         updatedRecords.sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline)),
       )
-      form.reset()
+      formElement.reset()
       return
     }
 
@@ -171,13 +172,13 @@ export function AssignmentsPage() {
 
     if (insertError) setError(insertError.message)
     else {
-      form.reset()
+      formElement.reset()
       await load()
     }
   }
 
   async function toggle(item: Assignment) {
-    const status = item.status === 'completed' ? 'pending' : 'completed'
+    const status: Assignment['status'] = item.status === 'completed' ? 'pending' : 'completed'
 
     if (!user) {
       const records = readGuestRecords('assignments').filter(isGuestAssignment)
