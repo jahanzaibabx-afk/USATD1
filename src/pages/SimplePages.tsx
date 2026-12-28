@@ -127,7 +127,8 @@ export function ResourcesPage() {
     event.preventDefault()
     setError('')
 
-    const form = new FormData(event.currentTarget)
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
     const title = String(form.get('title') ?? '').trim()
     const url = String(form.get('url') ?? '').trim()
 
@@ -158,7 +159,7 @@ export function ResourcesPage() {
       setResources(
         updatedRecords.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
       )
-      form.reset()
+      formElement.reset()
       return
     }
 
@@ -170,7 +171,7 @@ export function ResourcesPage() {
 
     if (insertError) setError(insertError.message)
     else {
-      form.reset()
+      formElement.reset()
       await load()
     }
   }
