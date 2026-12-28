@@ -92,7 +92,8 @@ export function TasksPage() {
     event.preventDefault()
     setError('')
 
-    const form = new FormData(event.currentTarget)
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
     const title = String(form.get('title') ?? '').trim()
     const notes = String(form.get('notes') ?? '').trim() || null
     const dueDate = String(form.get('due_date') ?? '') || null
@@ -126,7 +127,7 @@ export function TasksPage() {
       setTasks(
         updatedRecords.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
       )
-      form.reset()
+      formElement.reset()
       return
     }
 
@@ -141,13 +142,13 @@ export function TasksPage() {
 
     if (insertError) setError(insertError.message)
     else {
-      form.reset()
+      formElement.reset()
       await load()
     }
   }
 
   async function toggle(item: Task) {
-    const status = item.status === 'completed' ? 'pending' : 'completed'
+    const status: Task['status'] = item.status === 'completed' ? 'pending' : 'completed'
 
     if (!user) {
       const records = readGuestRecords('tasks').filter(isGuestTask)
